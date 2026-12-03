@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voice-over recorder</title>
+<style>
+:root{--bg:#f3f5f7;--surface:#fff;--fg:#17202a;--muted:#5b6876;--rule:#d5dbe2;--accent:#1f5f8b;--wave:#aab6c2;--rec:#b3261e;--ok:#2c6e49;--warn:#8a5a00}
+@media (prefers-color-scheme:dark){:root{--bg:#12171d;--surface:#1a212a;--fg:#e6ebf0;--muted:#97a3b0;--rule:#2c3643;--accent:#7fb8dd;--wave:#4a5868;--rec:#f0766d;--ok:#7fc79d;--warn:#e3b55a;color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif}
+.bar{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--rule);padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.bar h1{font-size:16px;margin:0 6px 0 0}
+.bar select,.bar input[type=text]{font:inherit;max-width:220px;padding:4px 6px;background:var(--surface);color:var(--fg);border:1px solid var(--rule);border-radius:5px}
+.bar input[type=text]{width:150px}
+.meter{width:150px;height:10px;background:var(--rule);border-radius:5px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--ok)}
+.meter i.hot{background:var(--rec)}
+.status{color:var(--muted);font-size:13px}
+.status.rec{color:var(--rec);font-weight:600}
+.sp{flex:1}
+.progress{color:var(--muted);font-size:13px}
+main{max-width:900px;margin:0 auto;padding:18px 16px 90px}
+.how{display:flex;flex-wrap:wrap;gap:6px 22px;padding:10px 14px;background:var(--surface);border:1px solid var(--rule);border-radius:6px;color:var(--muted);font-size:13.5px;margin:0 0 6px}
+.how b{color:var(--fg);font-weight:600}
+kbd{font:12px Menlo,Consolas,monospace;border:1px solid var(--rule);border-radius:4px;padding:0 5px;background:var(--bg);color:var(--fg)}
+.msg{padding:12px 14px;border:1px dashed var(--rule);border-radius:6px;color:var(--muted);margin:12px 0}
+.msg.err{border-color:var(--rec);color:var(--rec)}
+h2{font:500 12.5px Menlo,Consolas,monospace;text-transform:uppercase;letter-spacing:.08em;border-bottom:2px solid var(--fg);padding-bottom:6px;margin:26px 0 0}
+.line{display:grid;grid-template-columns:48px minmax(0,1fr);gap:4px 12px;padding:14px 10px 14px 0;border-bottom:1px solid var(--rule);cursor:pointer}
+.line.cur{background:var(--surface);outline:2px solid var(--accent);outline-offset:-2px;border-radius:4px;cursor:default}
+.line.recording{outline-color:var(--rec)}
+.no{font:12.5px Menlo,Consolas,monospace;color:var(--muted);padding:5px 0 0 10px}
+.text{font:19px/1.42 Georgia,"Times New Roman",serif;margin:0}
+.line.cur .text{font-size:24px}
+.sub{margin:4px 0 0;color:var(--muted);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+button{font:500 13px/1.4 inherit;font-family:inherit;padding:5px 12px;border-radius:5px;border:1px solid var(--rule);background:var(--surface);color:var(--fg);cursor:pointer}
+button:hover{border-color:var(--muted)}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.rec{border-color:var(--rec);color:var(--rec);min-width:92px}
+button.rec.on{background:var(--rec);color:#fff}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+.state{font:11px Menlo,Consolas,monospace;border-radius:999px;padding:1px 8px;border:1px solid var(--rule);color:var(--muted)}
+.state.done{color:var(--ok);border-color:var(--ok)}
+.slot{font-size:12.5px;color:var(--muted)}
+canvas{display:block;width:100%;height:46px;border-radius:4px;background:var(--bg)}
+.live{margin-top:10px}
+.live canvas{height:56px}
+.takes{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.take{display:grid;grid-template-columns:38px minmax(0,1fr);gap:4px 10px;align-items:center;padding:8px;border:1px solid var(--rule);border-radius:6px;background:var(--surface)}
+.line.cur .take{background:var(--bg)}
+.take.sel{border-color:var(--accent)}
+.take .play{width:38px;height:38px;padding:0;border-radius:50%;font-size:14px}
+.take canvas{cursor:pointer}
+.take .meta{grid-column:2;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12.5px;color:var(--muted)}
+.take .name{font:12.5px Menlo,Consolas,monospace;color:var(--fg)}
+.take .time{font:12.5px Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+.take .used{color:var(--accent);font-weight:600}
+.take .warn{color:var(--warn)}
+.take .meta button{padding:2px 9px;font-size:12.5px}
+.take .gap{margin-left:auto}
+footer{color:var(--muted);font-size:13px;margin-top:26px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.dock{display:none;position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--rule);padding:10px max(16px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));gap:10px}
+.dock button{font-size:17px;padding:12px 16px;border-radius:10px}
+.dock .rec{flex:1}
+.sheet{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:7;background:var(--surface);border:1px solid var(--accent);border-radius:10px;padding:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.sheet span{flex:1 1 100%;font-size:14px}
+.sheet button{font-size:15px;padding:9px 14px}
+.touch-only{display:none}
+@media (pointer:coarse),(max-width:640px){
+.dock{display:flex}.bar{position:static}.kbd-only{display:none}.touch-only{display:inline}.sp{display:none}
+main{padding-bottom:170px}
+.line{grid-template-columns:32px minmax(0,1fr);gap:4px 6px;padding-right:6px}.no{padding-left:3px}
+.text{font-size:17px}.line.cur .text{font-size:20px}
+.bar select,.bar input[type=text]{font-size:16px;max-width:100%;width:auto;flex:1 1 140px}.meter{flex:1 1 90px}
+.take .meta button{padding:6px 11px;font-size:13.5px}
+.line .row .rec{display:none}
+}
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>Voice-over recorder</h1>
+  <input id="who" type="text" placeholder="Your name" aria-label="Your name" maxlength="40">
+  <select id="lang" aria-label="Script language"><option value="en">Read in English</option><option value="uk">Читати українською</option></select>
+  <select id="mic" aria-label="Microphone"><option value="">Default microphone</option></select>
+  <div class="meter" title="Input level"><i id="lvl"></i></div>
+  <span class="status" id="status">Microphone off</span>
+  <span class="sp"></span>
+  <span class="progress" id="progress"></span>
+  <button id="zip" class="primary" type="button" disabled>Download recordings (.zip)</button>
+</div>
+<main>
+  <p class="how">
+    <span class="kbd-only"><b>1.</b> Click a line, or move with <kbd>↑</kbd> <kbd>↓</kbd></span>
+    <span class="kbd-only"><b>2.</b> <kbd>Space</kbd> starts recording, <kbd>Space</kbd> again stops. Record a line as many times as you like.</span>
+    <span class="kbd-only"><b>3.</b> Each take appears under its line. Click its waveform to listen. <kbd>Enter</kbd> plays the take in use.</span>
+    <span class="touch-only"><b>1.</b> Tap a line, or move with the arrows at the bottom.</span>
+    <span class="touch-only"><b>2.</b> Tap <b>Record</b>, read the line, tap <b>Stop</b>. Record a line as many times as you like. Keep this page open and the screen on while recording.</span>
+    <span class="touch-only"><b>3.</b> Each take appears under its line. Tap ▶ to listen.</span>
+    <span><b>4.</b> When you are done, press <b>Download recordings</b> and send the .zip file back.</span>
+  </p>
+  <div class="msg" id="msg" hidden></div>
+  <div id="list"></div>
+  <footer>
+    <span id="foot"></span>
+    <button id="all" type="button" disabled>Download every take (.zip)</button>
+    <button id="wipe" type="button">Delete all recordings</button>
+  </footer>
+</main>
+<div class="sheet" id="out" hidden><span id="outname"></span><button id="share" class="primary" type="button">Send the file…</button><button id="save" type="button">Save to this device</button><button id="outx" type="button">Close</button></div>
+<div class="dock"><button id="prev" type="button" aria-label="Previous line">▲</button><button id="big" class="rec" type="button">● Record</button><button id="next" type="button" aria-label="Next line">▼</button></div>
+<script type="application/json" id="script-lines">
+/*LINES-START*/[{"id": "l-1-1", "lineNo": "1.1", "sectionNo": "1", "section": "Intro", "en": "Why did they come to kill us?", "uk": "«Чому вони прийшли нас вбивати?»", "at": 4.4, "seconds": 2.5, "parts": 1}, {"id": "n-3aef1b15", "lineNo": "1.2", "sectionNo": "1", "section": "Intro", "en": "Russia is waging a war of conquest against Ukraine, and it recruits people for its army all over the world.", "uk": "Росія веде загарбницьку війну проти України і вербує до своєї армії людей з усього світу.", "at": 7.9, "seconds": 6.9, "parts": 1}, {"id": "n-5721ca5e", "lineNo": "1.3", "sectionNo": "1", "section": "Intro", "en": "So why do foreigners travel thousands of kilometres to fight a country that did not attack them? Is it money, propaganda, deception, or their own convictions?", "uk": "То чому іноземці долають тисячі кілометрів, щоб воювати проти країни, яка на них не нападала? Через гроші, пропаганду, обман чи власні переконання?", "at": 15.7, "seconds": 12.9, "parts": 1}, {"id": "n-6c470bb9", "lineNo": "1.4", "sectionNo": "1", "section": "Intro", "en": "To answer that, this film shows how Russia recruits and how Russian and foreign prisoners of war are held in Ukraine.", "uk": "Щоб відповісти на це, фільм показує, як вербує Росія і як в Україні утримують російських та іноземних військовополонених.", "at": 30.0, "seconds": 9.4, "parts": 1}, {"id": "n-aa7339ff", "lineNo": "1.5", "sectionNo": "1", "section": "Intro", "en": "Next to that, it places the accounts of Ukrainian defenders who went through Russian captivity and of the families who are still fighting to bring their relatives home.", "uk": "А поруч із цим — свідчення українських захисників, які пережили російський полон, і родин, які досі борються за повернення своїх близьких.", "at": 40.3, "seconds": 10.1, "parts": 1}, {"id": "l-2-1", "lineNo": "1.6", "sectionNo": "1", "section": "Intro", "en": "International humanitarian law sets the rules for treating prisoners of war. The Third Geneva Convention requires humane treatment, protection from violence and humiliation, proper conditions and medical care.", "uk": "Міжнародне гуманітарне право встановлює правила поводження з військовополоненими. III Женевська конвенція вимагає гуманного ставлення, захисту від насильства та приниження, належних умов утримання й медичної допомоги.", "at": 83.1, "seconds": 13.6, "parts": 1}, {"id": "l-3-1", "lineNo": "2.1", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "November 2026. Ukraine. A facility for prisoners of war.", "uk": "Листопад 2026 року. Заклад для утримання військовополонених в Україні.", "at": 99.5, "seconds": 6.4, "parts": 1}, {"id": "n-8fed1ebb", "lineNo": "2.2", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "Much of the daily work is done by the prisoners themselves. They cook, set the tables and clean.", "uk": "Більшість щоденної роботи полонені роблять самі: готують, накривають на стіл, прибирають.", "at": 106.0, "seconds": 7.3, "parts": 1}, {"id": "n-903e8ffe", "lineNo": "2.3", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "In the kitchen, every portion they cook is weighed and written into a log.", "uk": "На кухні кожну приготовану порцію зважують і записують у журнал.", "at": 113.5, "seconds": 6.5, "parts": 1}, {"id": "l-7-1", "lineNo": "2.4", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "Lunch that day: soup, porridge with meat, salad, bread.", "uk": "Обід того дня: суп, каша з м'ясом, салат, хліб.", "at": 121.0, "seconds": 5.5, "parts": 1}, {"id": "n-6a6bcf94", "lineNo": "2.5", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "The building is heated and there is hot water and electricity. The administration says they are never cut off, even on the days when Russian missile strikes leave Ukrainian homes without them.", "uk": "У будівлі є опалення, гаряча вода і світло. За словами адміністрації, їх не вимикають ніколи — навіть у ті дні, коли через російські ракетні удари їх немає в українських домівках.", "at": 141.6, "seconds": 12.4, "parts": 1}, {"id": "n-2b66aaae", "lineNo": "2.6", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "These conditions are checked from outside. The Red Cross and the United Nations inspect the facility quarterly.", "uk": "Ці умови перевіряють ззовні: Червоний Хрест і ООН інспектують заклад щокварталу.", "at": 155.6, "seconds": 7.2, "parts": 1}, {"id": "n-436e5d27", "lineNo": "2.7", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "The Red Cross also brings aid: clothes, thermal underwear, footwear, food parcels and hygiene kits.", "uk": "Червоний Хрест також привозить допомогу: одяг, термобілизну, взуття, продуктові та гігієнічні набори.", "at": 163.9, "seconds": 9.3, "parts": 1}, {"id": "n-978d2eb8", "lineNo": "2.8", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "Those who are ill or wounded are treated here as well.", "uk": "Хворих і поранених лікують тут само.", "at": 181.1, "seconds": 4.0, "parts": 1}, {"id": "l-7-3", "lineNo": "2.9", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "The medical unit has an X-ray, a dentist, ultrasound, and a ward.", "uk": "У медчастині є рентген, стоматолог, УЗД і стаціонар.", "at": 193.6, "seconds": 8.0, "parts": 1}, {"id": "l-7-5", "lineNo": "2.10", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "And during the day, the prisoners work in the workshop.", "uk": "Удень полонені працюють у майстерні.", "at": 210.4, "seconds": 3.5, "parts": 1}, {"id": "n-7ff4cda3", "lineNo": "2.12", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "After work, the time is their own. There is an exercise yard, an outdoor gym, and the library.", "uk": "Після роботи час належить їм. Є двір для прогулянок, спортмайданчик і бібліотека.", "at": 223.0, "seconds": 7.8, "parts": 1}, {"id": "n-3104ac63", "lineNo": "2.13", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "There is a chapel too, though only a few go there.", "uk": "Є й капличка, хоча ходять туди одиниці.", "at": 263.1, "seconds": 3.8, "parts": 1}, {"id": "n-09c1e4d7", "lineNo": "2.14", "sectionNo": "2", "section": "Conditions in Ukrainian captivity", "en": "Many of the prisoners are Muslim, so the psychologist's room is used for their prayers, and the staff print the prayer calendar for them.", "uk": "Серед полонених багато мусульман, тому для їхніх молитов відведено кімнату психолога, а працівники друкують їм календар молитов. Обмежень на молитву немає.", "at": 267.8, "seconds": 9.2, "parts": 1}, {"id": "n-7ed46b75", "lineNo": "3.1", "sectionNo": "3", "section": "Conditions in Russian captivity", "en": "Ukrainian soldiers who came back from Russian captivity describe very different conditions.", "uk": "Українські військові, які повернулися з російського полону, описують зовсім інші умови.", "at": 278.2, "seconds": 5.1, "parts": 1}, {"id": "n-abe2a130", "lineNo": "4.1", "sectionNo": "4", "section": "Why Ukrainians are fighting", "en": "They were captured defending their own country, their homes and their families.", "uk": "У полон вони потрапили, захищаючи свою країну, свої домівки і свої родини.", "at": 353.0, "seconds": 6.1, "parts": 1}, {"id": "l-6a-1", "lineNo": "4.2", "sectionNo": "4", "section": "Why Ukrainians are fighting", "en": "Russia recruits with money. And not only foreigners.", "uk": "Грошима Росія вербує не тільки іноземців.", "at": 361.8, "seconds": 3.6, "parts": 1}, {"id": "l-6a-2", "lineNo": "4.3", "sectionNo": "4", "section": "Why Ukrainians are fighting", "en": "Social media carries stories of Russian women who marry contract soldiers for the payouts. These are individual cases, but the reason is the same. Money.", "uk": "У російських медіа є історії про жінок, які виходять заміж за контрактників заради виплат. Це окремі випадки, але причина та сама — гроші.", "at": 366.8, "seconds": 10.1, "parts": 2}, {"id": "n-c100f7e6", "lineNo": "5.1", "sectionNo": "5", "section": "Why Russians and foreigners are fighting", "en": "The same offer of money reaches people far from Russia.", "uk": "Та сама пропозиція грошей доходить і до людей далеко від Росії.", "at": 416.1, "seconds": 4.6, "parts": 1}, {"id": "l-6-1", "lineNo": "5.2", "sectionNo": "5", "section": "Why Russians and foreigners are fighting", "en": "One of the foreigners held here is a Colombian, thirty-five years old. At home, he worked on a pig farm.", "uk": "Один з іноземців у цьому закладі — колумбієць, йому тридцять п'ять. Вдома він працював на свинофермі.", "at": 421.5, "seconds": 8.6, "parts": 1}, {"id": "l-6-2", "lineNo": "5.3", "sectionNo": "5", "section": "Why Russians and foreigners are fighting", "en": "The man who recruited him was also Colombian.", "uk": "Вербував його теж колумбієць.", "at": 462.1, "seconds": 3.9, "parts": 1}, {"id": "l-6-3", "lineNo": "5.4", "sectionNo": "5", "section": "Why Russians and foreigners are fighting", "en": "He was told he would not be sent to the front.", "uk": "Йому казали, що на фронт не відправлять.", "at": 518.6, "seconds": 3.4, "parts": 1}, {"id": "l-10-1", "lineNo": "5.5", "sectionNo": "5", "section": "Why Russians and foreigners are fighting", "en": "The question was: why did they come?", "uk": "Питання було: чому вони прийшли?", "at": 617.5, "seconds": 2.9, "parts": 1}, {"id": "l-10-2", "lineNo": "5.6", "sectionNo": "5", "section": "Why Russians and foreigners are fighting", "en": "This man says: for money. And because of what a recruiter promised him.", "uk": "Цей чоловік каже: через гроші і через те, що йому пообіцяв вербувальник.", "at": 621.1, "seconds": 5.1, "parts": 1}, {"id": "n-b7063e1f", "lineNo": "5.7", "sectionNo": "5", "section": "Why Russians and foreigners are fighting", "en": "He's not the only one. Ukraine is defending itself not only against Russians, but also against citizens of other countries whom Russia recruits.", "uk": "Він не один такий. Україна обороняється не лише від росіян, а й від громадян інших країн, яких вербує Росія.", "at": 627.2, "seconds": 8.6, "parts": 1}, {"id": "n-edc69b5b", "lineNo": "6.1", "sectionNo": "6", "section": "Ukrainian captivity, part 2: contact with families", "en": "The prisoners held in Ukraine also keep in touch with their home.", "uk": "Полонені в Україні також мають зв'язок із домом.", "at": 638.2, "seconds": 4.4, "parts": 1}, {"id": "l-8-2", "lineNo": "6.2", "sectionNo": "6", "section": "Ukrainian captivity, part 2: contact with families", "en": "In captivity they can call their relatives.", "uk": "У полоні вони можуть дзвонити рідним.", "at": 645.5, "seconds": 3.2, "parts": 1}, {"id": "l-8-3", "lineNo": "6.3", "sectionNo": "6", "section": "Ukrainian captivity, part 2: contact with families", "en": "Many Ukrainian families get no such calls.", "uk": "Багато українських родин таких дзвінків не отримують.", "at": 649.1, "seconds": 3.3, "parts": 1}, {"id": "l-5-1", "lineNo": "6.4", "sectionNo": "6", "section": "Ukrainian captivity, part 2: contact with families", "en": "Their families are waiting. Many do not know whether their relatives are alive.", "uk": "Їхні родини чекають. Багато хто не знає, чи живі їхні близькі.", "at": 662.5, "seconds": 6.4, "parts": 2}, {"id": "l-9-2", "lineNo": "7.1", "sectionNo": "7", "section": "Closing: back to the families", "en": "In Colombia he has a daughter. She's eleven. In Ukraine, thousands of families are waiting for their own.", "uk": "У Колумбії в нього донька, їй одинадцять. В Україні на своїх чекають тисячі родин.", "at": 680.8, "seconds": 8.0, "parts": 1}, {"id": "n-d4f1ffe8", "lineNo": "7.2", "sectionNo": "7", "section": "Closing: back to the families", "en": "And they do not wait in silence. Ukrainians hold rallies for their prisoners of war in cities around the world.", "uk": "І чекають вони не мовчки. Українці виходять на акції за своїх полонених у містах по всьому світу.", "at": 694.2, "seconds": 7.6, "parts": 1}]/*LINES-END*/
+</script>
+<script>
+(function(){
+  'use strict';
+  var $=function(id){return document.getElementById(id)};
+  var lines=JSON.parse($('script-lines').textContent.replace('/*LINES-START*/','').replace('/*LINES-END*/',''));
+  var manifest={}, takeMeta={}, cur=0, rows={}, db=null;
+  var micSrc=null, workletReady=null, wake=null, meterId=0, outFile=null, outBlob=null;
+  var touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
+  var stream=null, mctx=null, analyser=null, capNode=null, capturing=false, pcm=[], pcmLen=0, recLine=null, t0=0, tick=null, busy=false;
+  var mediaRec=null, mediaChunks=[];
+  var liveHist=[], liveCanvas=null;
+  var buffers={}, peaks={}, waves={}, playing=null;
+  var N=400, RATE=48000;
+
+  function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+  function say(text,cls){var m=$('msg');m.hidden=!text;m.textContent=text||'';m.className='msg'+(cls?' '+cls:'')}
+  function status(text,rec){var s=$('status');s.textContent=text;s.className='status'+(rec?' rec':'')}
+  function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+  function fmt(s){s=Math.max(0,s||0);return Math.floor(s/60)+':'+(s%60<10?'0':'')+(s%60).toFixed(1)}
+  function pref(k,v){try{if(v===undefined)return localStorage.getItem('vo-'+k);localStorage.setItem('vo-'+k,v)}catch(e){return null}}
+
+  /* ---------- storage: recordings stay in this browser (IndexedDB) ---------- */
+  function openDb(){
+    return new Promise(function(res,rej){
+      if(!window.indexedDB)return rej(new Error('no storage'));
+      var r=indexedDB.open('voiceover-recorder',1);
+      r.onupgradeneeded=function(){var d=r.result;d.createObjectStore('takes',{keyPath:'file'});d.createObjectStore('meta')};
+      r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)};
+    });
+  }
+  function tx(store,mode,fn){
+    return new Promise(function(res,rej){var t=db.transaction(store,mode),out;t.oncomplete=function(){res(out)};t.onerror=t.onabort=function(){rej(t.error)};
+      var q=fn(t.objectStore(store));if(q)q.onsuccess=function(){out=q.result}});
+  }
+  function saveManifest(){return tx('meta','readwrite',function(s){s.put(manifest,'manifest')})}
+  function entry(id){return manifest[id]||(manifest[id]={selected:null,lastTake:0,takes:[]})}
+  function loadAll(){
+    return tx('meta','readonly',function(s){return s.get('manifest')}).then(function(m){manifest=m||{};
+      return tx('takes','readonly',function(s){return s.getAll()})}).then(function(all){
+        takeMeta={};(all||[]).forEach(function(t){if(!t.blob&&t.buf){t.blob=new Blob([t.buf],{type:'audio/wav'});t.buf=null}takeMeta[t.file]=t});
+        /* drop manifest rows whose audio is gone, and adopt audio with no row */
+        Object.keys(manifest).forEach(function(id){var e=manifest[id];e.takes=e.takes.filter(function(f){return takeMeta[f]});if(e.selected&&!takeMeta[e.selected])e.selected=e.takes[e.takes.length-1]||null});
+      });
+  }
+
+  /* ---------- render ---------- */
+  function mainText(l){return $('lang').value==='uk'?l.uk:l.en}
+  function subText(l){return $('lang').value==='uk'?l.en:l.uk}
+  function render(){
+    stopPlay();var list=$('list');list.textContent='';rows={};waves={};var sec=null;
+    lines.forEach(function(l,i){
+      if(l.sectionNo!==sec){sec=l.sectionNo;list.appendChild(el('h2',null,l.sectionNo+'  '+l.section))}
+      var row=el('div','line');row.id='row-'+l.id;row.appendChild(el('div','no',l.lineNo));
+      var body=el('div');body.appendChild(el('p','text',mainText(l)));body.appendChild(el('p','sub',subText(l)));
+      var ctl=el('div','row'),b=el('button','rec','● Record');b.type='button';
+      b.addEventListener('click',function(e){e.stopPropagation();select(i);toggle()});
+      var st=el('span','state','not recorded');ctl.appendChild(b);ctl.appendChild(st);
+      if(l.seconds)ctl.appendChild(el('span','slot','In the film this line takes about '+l.seconds.toFixed(1)+' s'+(l.parts>1?', in '+l.parts+' parts':'')));
+      body.appendChild(ctl);
+      var live=el('div','live');live.hidden=true;var lc=el('canvas');live.appendChild(lc);body.appendChild(live);
+      var tk=el('div','takes');body.appendChild(tk);row.appendChild(body);
+      row.addEventListener('click',function(){if(!recLine)select(i)});
+      list.appendChild(row);rows[l.id]={row:row,btn:b,takes:tk,state:st,live:live,liveCanvas:lc};
+      paintTakes(l.id);
+    });
+    count();paintCur();
+  }
+  function count(){
+    var done=0,any=0;lines.forEach(function(l){var e=manifest[l.id];if(e&&e.takes.length){done++;any+=e.takes.length}});
+    $('progress').textContent=done+' of '+lines.length+' lines recorded';
+    $('zip').disabled=!done;$('all').disabled=!any;
+    $('foot').textContent='Your recordings are kept in this browser on this computer until you download them. Nothing is uploaded.';
+  }
+  function firstOpen(){for(var i=0;i<lines.length;i++){var e=manifest[lines[i].id];if(!e||!e.takes.length)return i}return 0}
+
+  function paintTakes(id){
+    var r=rows[id];if(!r)return;var e=manifest[id]||{takes:[]},line=lines.filter(function(l){return l.id===id})[0];r.takes.textContent='';
+    r.state.textContent=e.takes.length?(e.takes.length===1?'1 take':e.takes.length+' takes'):'not recorded';
+    r.state.className='state'+(e.takes.length?' done':'');
+    e.takes.slice().reverse().forEach(function(file){
+      var t=takeMeta[file];if(!t)return;
+      var sel=e.selected===file,d=el('div','take'+(sel?' sel':''));
+      var p=el('button','play','▶');p.type='button';p.setAttribute('aria-label','Play take '+t.take);
+      var c=el('canvas');c.tabIndex=0;c.setAttribute('role','slider');c.setAttribute('aria-label','Take '+t.take+' waveform; click to play from a point');
+      var meta=el('div','meta'),time=el('span','time',fmt(0)+' / '+fmt(t.seconds));
+      meta.appendChild(el('span','name','Take '+t.take));meta.appendChild(time);
+      var w=t.peakDb>-1?'clipping: move back from the microphone':(t.meanDb<-38?'very quiet':'');if(w)meta.appendChild(el('span','warn',w));
+      if(line&&line.seconds&&t.seconds>line.seconds*1.2+0.6)meta.appendChild(el('span','warn','longer than in the film'));
+      if(sel)meta.appendChild(el('span','used','✓ In use'));
+      meta.appendChild(el('span','gap'));
+      if(!sel){var u=el('button',null,'Use this take');u.type='button';u.addEventListener('click',function(ev){ev.stopPropagation();e.selected=file;saveManifest().then(function(){paintTakes(id)})});meta.appendChild(u)}
+      var dl=el('button',null,'Download');dl.type='button';dl.addEventListener('click',function(ev){ev.stopPropagation();saveBlob(t.blob,file)});meta.appendChild(dl);
+      var x=el('button',null,'Discard');x.type='button';x.addEventListener('click',function(ev){ev.stopPropagation();discard(id,file)});meta.appendChild(x);
+      p.addEventListener('click',function(ev){ev.stopPropagation();if(playing&&playing.file===file)stopPlay();else playFrom(file,0)});
+      c.addEventListener('click',function(ev){ev.stopPropagation();var b=c.getBoundingClientRect();playFrom(file,Math.max(0,Math.min(1,(ev.clientX-b.left)/b.width)))});
+      c.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.code==='Space'){ev.preventDefault();ev.stopPropagation();if(playing&&playing.file===file)stopPlay();else playFrom(file,0)}});
+      d.appendChild(p);d.appendChild(c);d.appendChild(meta);r.takes.appendChild(d);
+      waves[file]={canvas:c,btn:p,time:time,seconds:t.seconds||0};
+      drawWave(file,0);ensurePeaks(file);
+    });
+  }
+  function discard(id,file){
+    if(playing&&playing.file===file)stopPlay();
+    var e=entry(id);e.takes=e.takes.filter(function(f){return f!==file});if(e.selected===file)e.selected=e.takes[e.takes.length-1]||null;
+    delete takeMeta[file];delete buffers[file];delete peaks[file];delete waves[file];
+    tx('takes','readwrite',function(s){s.delete(file)}).then(saveManifest).then(function(){paintTakes(id);count()});
+  }
+  function paintCur(){
+    lines.forEach(function(l,i){var r=rows[l.id];if(!r)return;var on=recLine===l.id;
+      r.row.className='line'+(i===cur?' cur':'')+(on?' recording':'');
+      r.btn.textContent=on?'■ Stop':'● Record';r.btn.className='rec'+(on?' on':'');r.btn.disabled=busy||(!!recLine&&!on);
+      r.live.hidden=!on});
+    var bg=$('big'),rec=!!recLine;bg.textContent=rec?'■ Stop':'● Record line '+(lines[cur]||{}).lineNo;bg.className='rec'+(rec?' on':'');bg.disabled=busy;
+    $('prev').disabled=rec||cur<=0;$('next').disabled=rec||cur>=lines.length-1;
+  }
+  function select(i){cur=Math.max(0,Math.min(lines.length-1,i));paintCur();var r=rows[lines[cur].id];if(r)r.row.scrollIntoView({block:'center',behavior:'smooth'})}
+
+  /* ---------- waveforms and playback ---------- */
+  function fit(c){var d=window.devicePixelRatio||1,w=Math.round(c.clientWidth*d),h=Math.round(c.clientHeight*d);if(w&&h&&(c.width!==w||c.height!==h)){c.width=w;c.height=h}return c.getContext('2d')}
+  function drawBars(c,data,progress,colDone,colRest){
+    var g=fit(c),w=c.width,h=c.height;if(!w||!h)return;g.clearRect(0,0,w,h);var mid=h/2;
+    if(!data||!data.length){g.fillStyle=colRest;g.fillRect(0,mid-1,w,2);return}
+    var n=data.length,bw=w/n,cut=progress*n;
+    for(var i=0;i<n;i++){var a=Math.max(0.02,Math.min(1,data[i])),bh=a*(h-4);g.fillStyle=i<cut?colDone:colRest;g.fillRect(i*bw,mid-bh/2,Math.max(1,bw*0.7),bh)}
+    if(progress>0&&progress<1){g.fillStyle=colDone;g.fillRect(progress*w-1,0,2,h)}
+  }
+  function drawWave(file,progress){var w=waves[file];if(!w)return;drawBars(w.canvas,peaks[file],progress,css('--accent'),css('--wave'))}
+  function audio(){if(!mctx){var AC=window.AudioContext||window.webkitAudioContext;try{mctx=new AC({sampleRate:RATE})}catch(e){mctx=new AC()}}if(mctx.state==='suspended')mctx.resume();return mctx}
+  function decode(ctx,ab){return new Promise(function(res,rej){var p=ctx.decodeAudioData(ab,res,rej);if(p&&p.then)p.then(res,rej)})}
+  function ensureBuffer(file){
+    if(buffers[file])return Promise.resolve(buffers[file]);
+    var t=takeMeta[file];if(!t)return Promise.reject(new Error('missing'));
+    return t.blob.arrayBuffer().then(function(ab){var C=window.OfflineAudioContext||window.webkitOfflineAudioContext;return decode(mctx||new C(1,1,RATE),ab)})
+      .then(function(buf){buffers[file]=buf;return buf});
+  }
+  function peaksOf(d){
+    var step=Math.max(1,Math.floor(d.length/N)),out=new Float32Array(Math.min(N,Math.ceil(d.length/step))),mx=0;
+    for(var i=0;i<out.length;i++){var pk=0,s=i*step,e=Math.min(d.length,s+step);for(var j=s;j<e;j++){var a=d[j]<0?-d[j]:d[j];if(a>pk)pk=a}out[i]=pk;if(pk>mx)mx=pk}
+    if(mx>0)for(var k=0;k<out.length;k++)out[k]=out[k]/mx;return out;
+  }
+  function ensurePeaks(file){
+    if(peaks[file])return;
+    ensureBuffer(file).then(function(buf){peaks[file]=peaksOf(buf.getChannelData(0));drawWave(file,playing&&playing.file===file?position()/buf.duration:0)}).catch(function(){});
+  }
+  function position(){return playing?playing.offset+(mctx.currentTime-playing.started):0}
+  function stopPlay(){
+    if(!playing)return;var p=playing;playing=null;try{p.src.onended=null;p.src.stop()}catch(e){}
+    var w=waves[p.file];if(w){w.btn.textContent='▶';w.time.textContent=fmt(0)+' / '+fmt(w.seconds);drawWave(p.file,0)}
+  }
+  function playFrom(file,ratio){
+    if(recLine)return;if(touch&&stream){closeMic();status('Microphone off while you listen')}var ctx=audio();
+    ensureBuffer(file).then(function(buf){
+      stopPlay();var src=ctx.createBufferSource();src.buffer=buf;src.connect(ctx.destination);
+      var off=Math.min(buf.duration-0.01,Math.max(0,ratio*buf.duration));
+      playing={file:file,src:src,started:ctx.currentTime,offset:off,dur:buf.duration};
+      src.onended=function(){if(playing&&playing.src===src)stopPlay()};
+      src.start(0,off);var w=waves[file];if(w)w.btn.textContent='■';loop();
+    }).catch(function(){say('That take could not be played.','err')});
+  }
+  function loop(){
+    if(!playing)return;var pos=Math.min(playing.dur,position()),w=waves[playing.file];
+    if(w){drawWave(playing.file,pos/playing.dur);w.time.textContent=fmt(pos)+' / '+fmt(playing.dur)}
+    requestAnimationFrame(loop);
+  }
+  window.addEventListener('resize',function(){Object.keys(waves).forEach(function(f){drawWave(f,playing&&playing.file===f?position()/playing.dur:0)})});
+
+  /* ---------- microphone ---------- */
+  var WORKLET='class Cap extends AudioWorkletProcessor{process(i){var c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("cap",Cap)';
+  function openMic(){
+    if(stream)return Promise.resolve(stream);
+    if(!window.isSecureContext)return Promise.reject(new Error('The microphone only works on a secure (https) address. Open this page through its https:// link.'));
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return Promise.reject(new Error('This browser cannot record. Please use a current Chrome, Edge, Firefox or Safari.'));
+    var id=$('mic').value,a={echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1};
+    if(id)a.deviceId={exact:id};
+    var ctx=audio(); /* created inside the tap, or phones keep it silent */
+    return navigator.mediaDevices.getUserMedia({audio:a}).then(function(s){
+      stream=s;
+      try{micSrc=ctx.createMediaStreamSource(s)}
+      catch(e){try{mctx.close()}catch(x){}mctx=null;workletReady=null;capNode=null;buffers={};mctx=new (window.AudioContext||window.webkitAudioContext)();ctx=mctx;micSrc=ctx.createMediaStreamSource(s)}
+      analyser=ctx.createAnalyser();analyser.fftSize=1024;micSrc.connect(analyser);
+      if(!workletReady){
+        if(ctx.audioWorklet&&window.AudioWorkletNode){
+          var url=URL.createObjectURL(new Blob([WORKLET],{type:'application/javascript'}));
+          workletReady=ctx.audioWorklet.addModule(url).then(function(){
+            capNode=new AudioWorkletNode(ctx,'cap',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit'});
+            capNode.port.onmessage=function(e){if(capturing){pcm.push(e.data);pcmLen+=e.data.length}};
+            var mute=ctx.createGain();mute.gain.value=0;capNode.connect(mute);mute.connect(ctx.destination);
+          }).catch(function(){capNode=null});
+        }else workletReady=Promise.resolve();
+      }
+      return workletReady.then(function(){if(capNode)micSrc.connect(capNode);if(ctx.state==='suspended')return ctx.resume()}).then(function(){meter();listMics();status('Microphone ready');return s});
+    });
+  }
+  function closeMic(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}if(micSrc){try{micSrc.disconnect()}catch(e){}micSrc=null}analyser=null;meterId++;$('lvl').style.width='0'}
+  function listMics(){
+    navigator.mediaDevices.enumerateDevices().then(function(ds){var sel=$('mic'),v=sel.value;sel.textContent='';
+      var o=el('option',null,'Default microphone');o.value='';sel.appendChild(o);
+      ds.filter(function(d){return d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default'}).forEach(function(d){var x=el('option',null,d.label||'Microphone');x.value=d.deviceId;sel.appendChild(x)});
+      sel.value=v;if(sel.value!==v)sel.value=''});
+  }
+  $('mic').addEventListener('change',function(){if(recLine)return;closeMic();openMic().catch(function(e){status(e.message)})});
+  function meter(){
+    var buf=new Float32Array(1024),last=0,mine=++meterId;
+    (function frame(ts){if(!analyser||mine!==meterId)return;analyser.getFloatTimeDomainData(buf);var pk=0;for(var i=0;i<buf.length;i++){var a=Math.abs(buf[i]);if(a>pk)pk=a}
+      var db=pk>0?20*Math.log10(pk):-90,w=Math.max(0,Math.min(100,(db+60)/60*100)),b=$('lvl');b.style.width=w+'%';b.className=db>-3?'hot':'';
+      if(recLine&&liveCanvas&&ts-last>40){last=ts;liveHist.push(pk);if(liveHist.length>300)liveHist.shift();drawBars(liveCanvas,liveHist,1,css('--rec'),css('--rec'))}
+      requestAnimationFrame(frame)})(0);
+  }
+
+  /* ---------- recording: uncompressed audio straight to a WAV file ---------- */
+  function wav(samples,rate){
+    var n=samples.length,ab=new ArrayBuffer(44+n*3),v=new DataView(ab),o=44;
+    function s(p,t){for(var i=0;i<t.length;i++)v.setUint8(p+i,t.charCodeAt(i))}
+    s(0,'RIFF');v.setUint32(4,36+n*3,true);s(8,'WAVE');s(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,rate,true);v.setUint32(28,rate*3,true);v.setUint16(32,3,true);v.setUint16(34,24,true);s(36,'data');v.setUint32(40,n*3,true);
+    for(var i=0;i<n;i++){var x=Math.max(-1,Math.min(1,samples[i])),y=Math.round(x<0?x*8388608:x*8388607);v.setUint8(o,y&255);v.setUint8(o+1,(y>>8)&255);v.setUint8(o+2,(y>>16)&255);o+=3}
+    return new Blob([ab],{type:'audio/wav'});
+  }
+  function levels(d){var pk=0,sq=0;for(var i=0;i<d.length;i++){var a=d[i]<0?-d[i]:d[i];if(a>pk)pk=a;sq+=a*a}
+    return {peakDb:pk>0?+(20*Math.log10(pk)).toFixed(1):-90,meanDb:d.length&&sq>0?+(10*Math.log10(sq/d.length)).toFixed(1):-90}}
+  function toggle(){if(busy)return;if(recLine)stop();else start()}
+  function start(){
+    var l=lines[cur];if(!l)return;stopPlay();busy=true;paintCur();say('');
+    openMic().then(function(s){
+      pcm=[];pcmLen=0;liveHist=[];liveCanvas=rows[l.id].liveCanvas;
+      if(capNode){capturing=true}
+      else{
+        var type=['audio/webm;codecs=opus','audio/mp4','audio/webm'].filter(function(t){return window.MediaRecorder&&MediaRecorder.isTypeSupported(t)})[0];
+        if(!type)throw new Error('This browser cannot record. Please use a current Chrome, Edge, Firefox or Safari.');
+        mediaChunks=[];mediaRec=new MediaRecorder(s,{mimeType:type,audioBitsPerSecond:256000});
+        mediaRec.ondataavailable=function(e){if(e.data&&e.data.size)mediaChunks.push(e.data)};mediaRec.start();
+      }
+      recLine=l.id;t0=Date.now();busy=false;paintCur();
+      if(navigator.wakeLock)navigator.wakeLock.request('screen').then(function(w){wake=w}).catch(function(){});
+      tick=setInterval(function(){status('Recording line '+l.lineNo+' — '+((Date.now()-t0)/1000).toFixed(1)+' s',true)},100);
+    }).catch(function(e){busy=false;recLine=null;capturing=false;paintCur();
+      status(e&&e.name==='NotAllowedError'?'Microphone access was refused. Allow it in the browser and try again.':(e&&e.message)||'Could not start recording')});
+  }
+  function stop(){
+    if(!recLine)return;var id=recLine;clearInterval(tick);busy=true;status('Saving take…');paintCur();
+    if(wake){try{wake.release()}catch(e){}wake=null}
+    var got;
+    if(capNode){
+      capturing=false;var all=new Float32Array(pcmLen),o=0;pcm.forEach(function(c){all.set(c,o);o+=c.length});pcm=[];pcmLen=0;
+      got=Promise.resolve({samples:all,rate:mctx.sampleRate});
+    }else{
+      got=new Promise(function(res,rej){mediaRec.onstop=function(){
+        new Blob(mediaChunks,{type:mediaRec.mimeType}).arrayBuffer().then(function(ab){return decode(audio(),ab)}).then(function(buf){res({samples:buf.getChannelData(0),rate:buf.sampleRate})},rej)};mediaRec.stop()});
+    }
+    got.then(function(r){
+      if(r.samples.length<r.rate*0.3)throw new Error('That take was too short to keep.');
+      var e=entry(id),num=(e.lastTake||0)+1,file=id+'_take'+(num<10?'0':'')+num+'.wav',lv=levels(r.samples);
+      var t={file:file,line:id,take:num,blob:wav(r.samples,r.rate),seconds:+(r.samples.length/r.rate).toFixed(2),peakDb:lv.peakDb,meanDb:lv.meanDb,recorded:new Date().toISOString()};
+      peaks[file]=peaksOf(r.samples);
+      return t.blob.arrayBuffer().then(function(ab){var row={};for(var k in t)if(k!=='blob')row[k]=t[k];row.buf=ab;return tx('takes','readwrite',function(s){s.put(row)})}).then(function(){takeMeta[file]=t;e.lastTake=num;e.takes.push(file);e.selected=file;return saveManifest()}).then(function(){return t});
+    }).then(function(t){recLine=null;liveCanvas=null;busy=false;paintTakes(id);count();paintCur();status('Saved take '+t.take+' ('+t.seconds.toFixed(1)+' s)')})
+      .catch(function(e){recLine=null;liveCanvas=null;busy=false;paintCur();status((e&&e.message)||'Take not saved');
+        if(e&&e.name==='QuotaExceededError')say('This browser is out of storage space. Download your recordings, then delete some takes.','err')});
+  }
+
+  /* ---------- download: a .zip built in the browser ---------- */
+  var CRC=(function(){var t=[];for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+  function crc(u){var c=0xFFFFFFFF;for(var i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+  function zip(files){
+    var parts=[],central=[],off=0,enc=new TextEncoder(),d=new Date(),time=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1),date=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();
+    files.forEach(function(f){
+      var name=enc.encode(f.name),c=crc(f.data),h=new DataView(new ArrayBuffer(30));
+      h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,time,true);h.setUint16(12,date,true);
+      h.setUint32(14,c,true);h.setUint32(18,f.data.length,true);h.setUint32(22,f.data.length,true);h.setUint16(26,name.length,true);h.setUint16(28,0,true);
+      parts.push(h.buffer,name,f.data);
+      var e=new DataView(new ArrayBuffer(46));
+      e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint16(10,0,true);e.setUint16(12,time,true);e.setUint16(14,date,true);
+      e.setUint32(16,c,true);e.setUint32(20,f.data.length,true);e.setUint32(24,f.data.length,true);e.setUint16(28,name.length,true);e.setUint32(42,off,true);
+      central.push(e.buffer,name);off+=30+name.length+f.data.length;
+    });
+    var size=0;central.forEach(function(p){size+=p.byteLength});
+    var end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,size,true);end.setUint32(16,off,true);
+    return new Blob(parts.concat(central,[end.buffer]),{type:'application/zip'});
+  }
+  function saveBlob(blob,name){var a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000)}
+  function slug(s){return (s||'').trim().toLowerCase().replace(/[^a-z0-9Ѐ-ӿ]+/g,'-').replace(/^-+|-+$/g,'')}
+  function exportZip(everything){
+    var picks=[],sheet=[],who=$('who').value.trim();
+    lines.forEach(function(l){var e=manifest[l.id];if(!e||!e.takes.length)return;
+      (everything?e.takes:[e.selected]).forEach(function(f){var t=takeMeta[f];if(t)picks.push({line:l,take:t,selected:f===e.selected})})});
+    if(!picks.length)return;
+    $('zip').disabled=$('all').disabled=true;status('Preparing the download…');
+    Promise.all(picks.map(function(p){return p.take.blob.arrayBuffer().then(function(ab){return {name:(p.selected?'':'other-takes/')+p.take.file,data:new Uint8Array(ab)}})})).then(function(files){
+      var m={narrator:who,language:$('lang').value,exported:new Date().toISOString(),lines:{}};
+      lines.forEach(function(l){var e=manifest[l.id];if(!e||!e.takes.length)return;
+        m.lines[l.id]={lineNo:l.lineNo,text:mainText(l),selected:e.selected,takes:e.takes.filter(function(f){return everything||f===e.selected}).map(function(f){var t=takeMeta[f];return {take:t.take,file:t.file,seconds:t.seconds,meanDb:t.meanDb,peakDb:t.peakDb,recorded:t.recorded}})};
+        var s=takeMeta[e.selected];sheet.push(l.lineNo+'\t'+e.selected+'\t'+(s?s.seconds.toFixed(1)+' s':'')+'\t'+mainText(l))});
+      var missing=lines.filter(function(l){var e=manifest[l.id];return !e||!e.takes.length}).map(function(l){return l.lineNo});
+      var enc=new TextEncoder();
+      files.push({name:'manifest.json',data:enc.encode(JSON.stringify(m,null,1))});
+      files.push({name:'lines.txt',data:enc.encode('Narrator: '+(who||'(no name given)')+'\nLine\tFile\tLength\tText\n'+sheet.join('\n')+'\n'+(missing.length?'\nNot recorded: '+missing.join(', ')+'\n':''))});
+      deliver(zip(files),'voiceover'+(slug(who)?'-'+slug(who):'')+'-'+new Date().toISOString().slice(0,10)+(everything?'-all-takes':'')+'.zip');count();
+    }).catch(function(){status('Could not build the download.');count()});
+  }
+  function deliver(blob,name){
+    var f=null;try{f=new File([blob],name,{type:'application/zip'})}catch(e){}
+    if(touch&&f&&navigator.canShare&&navigator.canShare({files:[f]})){
+      outFile=f;outBlob=blob;$('outname').textContent='Your file is ready: '+name+' ('+(blob.size/1048576).toFixed(1)+' MB)';$('out').hidden=false;status('Your file is ready.');
+    }else{saveBlob(blob,name);status('Download started. Send the .zip file back.')}
+  }
+  $('share').addEventListener('click',function(){if(outFile)navigator.share({files:[outFile],title:'Voice-over recordings'}).then(function(){status('File sent.')}).catch(function(e){if(!e||e.name!=='AbortError')status('Sharing did not work. Use Save instead.')})});
+  $('save').addEventListener('click',function(){if(outBlob)saveBlob(outBlob,outFile.name)});
+  $('outx').addEventListener('click',function(){$('out').hidden=true;outFile=outBlob=null});
+  $('prev').addEventListener('click',function(){if(!recLine)select(cur-1)});
+  $('next').addEventListener('click',function(){if(!recLine)select(cur+1)});
+  $('big').addEventListener('click',toggle);
+  document.addEventListener('visibilitychange',function(){if(document.hidden&&recLine&&!busy)stop()});
+  $('zip').addEventListener('click',function(){exportZip(false)});
+  $('all').addEventListener('click',function(){exportZip(true)});
+  var wipeArmed=null;
+  $('wipe').addEventListener('click',function(){
+    var b=$('wipe');
+    if(!wipeArmed){b.textContent='Click again to delete everything';wipeArmed=setTimeout(function(){wipeArmed=null;b.textContent='Delete all recordings'},4000);return}
+    clearTimeout(wipeArmed);wipeArmed=null;b.textContent='Delete all recordings';stopPlay();
+    manifest={};takeMeta={};buffers={};peaks={};
+    tx('takes','readwrite',function(s){s.clear()}).then(saveManifest).then(function(){render();status('All recordings deleted')});
+  });
+
+  /* ---------- keys, settings, start ---------- */
+  document.addEventListener('keydown',function(e){
+    if(e.target&&/^(SELECT|INPUT|TEXTAREA|BUTTON|CANVAS)$/.test(e.target.tagName)&&e.code!=='ArrowDown'&&e.code!=='ArrowUp')return;
+    if(e.target&&e.target.tagName==='INPUT')return;
+    if(e.code==='Space'){e.preventDefault();toggle()}
+    else if(e.key==='ArrowDown'&&!recLine){e.preventDefault();select(cur+1)}
+    else if(e.key==='ArrowUp'&&!recLine){e.preventDefault();select(cur-1)}
+    else if(e.key==='Enter'&&!recLine){var t=manifest[(lines[cur]||{}).id];if(t&&t.selected){e.preventDefault();if(playing&&playing.file===t.selected)stopPlay();else playFrom(t.selected,0)}}
+  });
+  $('who').value=pref('who')||'';$('who').addEventListener('input',function(){pref('who',$('who').value)});
+  if(pref('lang')==='uk')$('lang').value='uk';
+  $('lang').addEventListener('change',function(){pref('lang',$('lang').value);var keep=cur;render();select(keep)});
+  if(!lines.length){say('This page has no script lines in it.','err');return}
+  openDb().then(function(d){db=d;return loadAll()}).then(function(){
+    render();select(firstOpen());
+    if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+    if(!window.isSecureContext)say('This page was opened over an insecure address, so the browser will not allow the microphone. Open it through its https:// link.','err');
+  }).catch(function(){say('This browser will not let the page store recordings (private window?). Open it in a normal window.','err')});
+})();
+</script>
+</body>
+</html>
